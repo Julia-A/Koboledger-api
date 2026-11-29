@@ -1,28 +1,29 @@
 import { AppError } from "../utils/AppError.js";
+import {pool} from "../config/db.js"
 
-export const wallets = [
-  {
-    id: "wallet-001",
-    userId: "user-001",
-    balance: 500000,
-    currency: "NGN",
-    status: "active",
-  },
-  {
-    id: "wallet-002",
-    userId: "user-002",
-    balance: 1000000,
-    currency: "NGN",
-    status: "active",
-  },
-  {
-    id: "wallet-003",
-    userId: "user-003",
-    balance: 250000,
-    currency: "NGN",
-    status: "frozen",
-  },
-];
+// export const wallets = [
+//   {
+//     id: "wallet-001",
+//     userId: "user-001",
+//     balance: 500000,
+//     currency: "NGN",
+//     status: "active",
+//   },
+//   {
+//     id: "wallet-002",
+//     userId: "user-002",
+//     balance: 1000000,
+//     currency: "NGN",
+//     status: "active",
+//   },
+//   {
+//     id: "wallet-003",
+//     userId: "user-003",
+//     balance: 250000,
+//     currency: "NGN",
+//     status: "frozen",
+//   },
+// ];
 
 const validateAmount = (amount) => {
   if (!Number.isSafeInteger(amount) || amount <= 0) {
@@ -30,18 +31,23 @@ const validateAmount = (amount) => {
   }
 };
 
-export const getWalletById = (walletId, walletArray) => {
+export const getWalletById = async (walletId) => {
   // check if walletId was provided
   if (!walletId) {
-    return null;
+    throw new AppError("Wallet Id is required", 400)
   }
 
-  for (const wallet of walletArray) {
-    if (walletId === wallet.id) {
-      return wallet;
-    }
+  const result = await pool.query(
+    "SELECT * FROM wallets WHERE id = $1",
+    [walletId]
+  )
+
+  if(result.rows.length === 0) {
+    return null
   }
-  return null;
+
+  return result.rows
+
 };
 
 const getActiveWallet = (walletId, walletArray) => {

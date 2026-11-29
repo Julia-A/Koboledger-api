@@ -2,15 +2,15 @@ import { getWalletById as findWallet } from "../services/wallet.services.js";
 import { fundWallet as fundWalletService } from "../services/wallet.services.js";
 import { withdrawalFromWallet as withdrawFromWalletService } from "../services/wallet.services.js";
 import { transferFunds as transferFundsService } from "../services/wallet.services.js";
-import {wallets} from "../services/wallet.services.js"
+// import {wallets} from "../services/wallet.services.js"
 import { AppError } from "../utils/AppError.js";
 
 
 
-export const getWalletById = (req, res) => {
+export const getWalletById = async (req, res) => {
   const walletId = req.params.walletId;
 
-  const wallet = findWallet(walletId, wallets);
+  const wallet = await findWallet(walletId);
 
   if (!wallet) {
     throw new AppError("Wallet not found", 404)

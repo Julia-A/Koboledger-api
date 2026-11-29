@@ -1,0 +1,9 @@
+CREATE TABLE wallets (
+	id VARCHAR(50) PRIMARY KEY,
+	user_id VARCHAR(50) NOT NULL,
+	balance BIGINT NOT NULL DEFAULT 0 CHECK(balance >= 0),
+	currency VARCHAR(3) NOT NULL DEFAULT 'NGN',
+	status VARCHAR(20) NOT NULL DEFAULT 'active' CHECK(status IN('active', 'frozen')),
+	created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+	updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+)
