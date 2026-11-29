@@ -1,8 +1,9 @@
 {
   "name": "koboledger-api",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "A fintech wallets and ledger API",
+  "private": true,
+  "main": "server.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node server.js",
