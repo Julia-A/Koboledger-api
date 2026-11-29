@@ -1,28 +1,9 @@
 import { getWalletById as findWallet } from "../services/wallet.services.js";
+import { fundWallet as fundWalletService } from "../services/wallet.services.js";
+import {wallets} from "../services/wallet.services.js"
+import { AppError } from "../utils/AppError.js";
 
-const wallets = [
-  {
-    id: "wallet-001",
-    userId: "user-001",
-    balance: 500000,
-    currency: "NGN",
-    status: "active",
-  },
-  {
-    id: "wallet-002",
-    userId: "user-002",
-    balance: 1000000,
-    currency: "NGN",
-    status: "active",
-  },
-  {
-    id: "wallet-003",
-    userId: "user-003",
-    balance: 250000,
-    currency: "NGN",
-    status: "frozen",
-  },
-];
+
 
 export const getWalletById = (req, res) => {
   const walletId = req.params.walletId;
@@ -30,10 +11,7 @@ export const getWalletById = (req, res) => {
   const wallet = findWallet(walletId, wallets);
 
   if (!wallet) {
-    return res.status(404).json({
-      success: false,
-      message: "Wallet not found",
-    });
+    throw new AppError("Wallet not found", 404)
   }
 
   return res.status(200).json({
@@ -41,3 +19,26 @@ export const getWalletById = (req, res) => {
     data: wallet,
   });
 };
+
+export const fundWallet = (req, res) => {
+  const amount = req.body.amount
+  const walletId = req.params.walletId
+
+  const wallet = fundWalletService(walletId, amount, wallets)
+
+  if(!wallet) {
+    throw new AppError("Wallet not found", 404)
+  }
+
+  res.status(201).json({
+    "success": true,
+    "message": "Wallet funded successfully",
+    "data": {
+      "id": wallet.id,
+      "userId": wallet.userId,
+      "balance": wallet.balance,
+      "currency": wallet.currency,
+      "status": wallet.status
+    }
+  })
+}
