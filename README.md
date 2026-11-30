@@ -1,84 +1,79 @@
 # KoboLedger API
 
-A simulated digital wallet API built with Node.js, Express and PostgreSQL. Users can register, fund their wallets, withdraw funds, transfer money to other wallets and review their transaction history.
+KoboLedger is a digital wallet REST API built with Node.js, Express and PostgreSQL. It allows users to register, fund their wallets, withdraw funds, transfer simulated money between wallets and retrieve their transaction history.
 
-The project focuses on protecting wallet ownership, maintaining consistent balances and recording financial operations reliably, without relying on an ORM or external payment provider.
+The project explores how financial operations can be implemented reliably using relational databases, transaction management, concurrency control and secure access controls, without relying on an ORM or external payment provider.
 
-<!-- After deployment, add the live Swagger link here. -->
+## Live demo
 
-**API documentation:** [Swagger UI (local)](http://localhost:3000/api-docs) · **Tests:** 13 integration scenarios passing (14 tests including the parent suite).
+- **[Interactive API documentation (Swagger UI)](https://ledger-api-q6jm.onrender.com/api-docs)**
+- [Live API](https://ledger-api-q6jm.onrender.com)
+- [Health check](https://ledger-api-q6jm.onrender.com/health)
+- [OpenAPI specification (JSON)](https://ledger-api-q6jm.onrender.com/api-docs.json)
 
-> This is a portfolio project using simulated funds. It does not process real payments. Use fictional account details when testing.
+The API is hosted on Render, with PostgreSQL hosted on Neon. The first request after a period of inactivity may take longer to respond because the application uses Render's free tier.
+
+> KoboLedger is a portfolio project that uses simulated funds. It does not process real payments. Use fictional account details when testing the API.
 
 ## Features and engineering decisions
 
-- Implemented JWT authentication and wallet ownership checks so users can access and initiate financial operations only on their own wallets. Passwords are hashed using bcrypt.
-- Used PostgreSQL transactions and row-level locking to debit and credit wallets atomically, protecting balances against conflicting updates during transfers.
-- Combined balance updates and transaction recording using common table expressions (CTEs) so funding and withdrawal records remain consistent with wallet balances.
-- Stored monetary values as integer kobo and used `BIGINT` in PostgreSQL, avoiding floating-point arithmetic for money.
-- Added unique transaction references, indexed transaction history, input validation, parameterised SQL queries and centralised error handling.
-- Documented API endpoints with OpenAPI and Swagger UI so developers can register, authenticate and test the API from their browser.
+- **Authentication and authorisation:** Implemented JWT authentication, bcrypt password hashing and wallet ownership checks to prevent unauthorised access to wallet information and financial operations.
+- **Automatic wallet creation:** Created user accounts and their associated wallets within a single database transaction to prevent incomplete registrations.
+- **Atomic transfers:** Used PostgreSQL transactions and row-level locking to debit and credit wallets as a single operation, protecting balances against conflicting updates.
+- **Consistent transaction records:** Combined balance updates and transaction recording using common table expressions (CTEs) for funding and withdrawals. Transfer records are created within the same database transaction as the balance updates.
+- **Monetary precision:** Stored monetary values as integer kobo using PostgreSQL's `BIGINT` data type, avoiding floating-point arithmetic for money.
+- **Transaction history:** Added unique transaction references and indexed wallet transaction history, with credit and debit classifications based on the requesting wallet.
+- **Input validation and error handling:** Used parameterised SQL queries, database constraints and centralised error handling to reject invalid operations and provide consistent API responses.
+- **Automated testing and documentation:** Added 13 integration test scenarios and interactive OpenAPI documentation to verify core functionality and make the API easier to explore.
 
-## Tech stack
+## Technology stack
 
-Node.js · Express.js · JavaScript (ES modules) · PostgreSQL · node-postgres (`pg`) · bcryptjs · JSON Web Tokens · OpenAPI / Swagger UI · Node.js test runner
+| Area | Technology |
+| --- | --- |
+| Runtime | Node.js |
+| Language | JavaScript (ES modules) |
+| Framework | Express.js |
+| Database | PostgreSQL |
+| Database driver | node-postgres (`pg`) |
+| Authentication | JSON Web Tokens (JWT), bcryptjs |
+| API documentation | OpenAPI 3.0, Swagger UI |
+| Testing | Node.js built-in test runner |
+| Hosting | Render (API), Neon (database) |
 
 ## Architecture
 
+The application separates routing, middleware, controllers, business logic and database access to keep responsibilities clear and make the code easier to maintain.
+
 ```text
-HTTP request
-    ↓
-Routes → Authentication and wallet ownership middleware (where required)
-    ↓
-Controllers → Services → PostgreSQL connection pool → Database
-    ↓
-HTTP response
+Client / Swagger UI
+        |
+        v
+Express routes
+        |
+Authentication and wallet ownership middleware (where required)
+        |
+        v
+Controllers
+        |
+        v
+Services
+        |
+        v
+PostgreSQL connection pool (pg)
+        |
+        v
+PostgreSQL database
 ```
 
 The database contains three core tables:
 
-- `users`: account details and password hashes.
-- `wallets`: one NGN wallet per user, with balance and status.
-- `transactions`: funding, withdrawal and transfer records with unique references.
+| Table | Responsibility |
+| --- | --- |
+| `users` | User accounts, email addresses and hashed passwords |
+| `wallets` | One NGN wallet per user, including balance and account status |
+| `transactions` | Funding, withdrawal and transfer records with unique references |
 
-## Getting started
-
-**Prerequisites:** Node.js 22 or newer, npm and PostgreSQL (with `gen_random_uuid()` available).
-
-1. Clone this repository and open the project directory.
-2. Install dependencies:
-
-   ```bash
-   npm ci
-   ```
-
-3. Create an empty PostgreSQL database named `koboledger`. Run the SQL files in `migrations/` in numerical order, from `001` to `004`, using pgAdmin or another SQL client. Do not run the legacy wallet seed file; it predates the users-to-wallets foreign key.
-4. Copy `.env.example` to `.env` and supply your local database credentials:
-
-   ```dotenv
-   PORT=3000
-   DB_HOST=localhost
-   DB_PORT=5432
-   DB_USER=postgres
-   DB_PASSWORD=your_local_password
-   DB_NAME=koboledger
-   JWT_SECRET=your_generated_secret
-   JWT_EXPIRES_IN=1h
-   ```
-
-   Generate a random JWT secret with:
-
-   ```bash
-   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-   ```
-
-5. Start the application:
-
-   ```bash
-   npm run dev
-   ```
-
-   Open [Swagger UI](http://localhost:3000/api-docs) or retrieve the [OpenAPI JSON specification](http://localhost:3000/api-docs.json).
+Database migrations are maintained as versioned SQL files. Foreign keys, unique constraints and balance checks help enforce data integrity at the database level.
 
 ## API endpoints
 
@@ -93,29 +88,94 @@ The database contains three core tables:
 | POST | `/api/v1/wallets/{walletId}/transfer` | Bearer token |
 | GET | `/api/v1/wallets/{walletId}/transactions` | Bearer token |
 
-To try a transfer in Swagger, register two users, log in as the sender, copy the access token into **Authorize**, fund the sender's wallet and submit the recipient's wallet ID with the transfer amount.
+### Testing the live API
+
+1. Open the [Swagger documentation](https://ledger-api-q6jm.onrender.com/api-docs).
+2. Register two fictional users. Each user receives a wallet automatically. Keep both wallet IDs from the registration responses.
+3. Log in as the sender and copy the returned access token.
+4. Click **Authorize** in Swagger UI and paste the token without the `Bearer` prefix.
+5. Fund the sender's wallet using the sender's wallet ID and a positive integer amount.
+6. Withdraw funds or transfer funds to the second wallet using its actual wallet ID as `recipientWalletId`.
+7. Retrieve the sender's wallet balance and transaction history. Log in as the recipient and authorise with the recipient's token to inspect the receiving wallet.
+
+All monetary inputs are expressed in kobo. For example, the following funding request adds ₦1,000 in simulated funds:
 
 ```json
 {
-  "recipientWalletId": "<recipient-wallet-uuid>",
-  "amount": 50000
+  "amount": 100000
 }
 ```
 
-Amounts are supplied in kobo (`50000` represents ₦500). Balances and stored transaction amounts are returned as strings to preserve precision.
+Wallet balances and stored transaction amounts are returned as strings to preserve integer precision.
 
-## Testing
+## Running locally
 
-With the application running locally against a disposable development or test database, open a second terminal and run:
+### Prerequisites
+
+- Node.js 22 or newer
+- npm
+- PostgreSQL with `gen_random_uuid()` available
+
+Clone this repository using the **Code** button on GitHub and open the project directory in your terminal.
+
+Install the dependencies:
+
+```bash
+npm ci
+```
+
+Create an empty PostgreSQL database named `koboledger`. Execute the SQL files in `migrations/` in numerical order, from `001` to `004`, using pgAdmin or another SQL client. Do not run the legacy wallet seed file, as it predates the foreign key relationship between users and wallets.
+
+Create a `.env` file by copying `.env.example`. Set `PORT` to `3000`, `DB_HOST` to `localhost`, `DB_PORT` to `5432`, `DB_NAME` to `koboledger` and `JWT_EXPIRES_IN` to `1h`. Set `DB_USER` and `DB_PASSWORD` to the credentials of your local PostgreSQL instance. Leave `DATABASE_URL` empty when using the local database.
+
+Generate a random JWT secret:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Copy the generated value into `JWT_SECRET` in `.env`. Do not commit database credentials or JWT secrets to version control.
+
+Start the application:
+
+```bash
+npm run dev
+```
+
+Local documentation is available at [http://localhost:3000/api-docs](http://localhost:3000/api-docs).
+
+To run without the development file watcher:
+
+```bash
+npm start
+```
+
+The application also supports hosted PostgreSQL through `DATABASE_URL`. When a connection string is supplied, it takes precedence over the individual local database settings.
+
+## Automated testing
+
+The integration suite sends real HTTP requests to the running API and checks responses, authorisation, wallet balances and transaction records.
+
+With the application running locally against a disposable development or test database, open a second terminal and execute:
 
 ```bash
 npm test
 ```
 
-The integration tests cover authentication, wallet ownership, funding, withdrawals, transfers, invalid amounts, insufficient funds, balance consistency and transaction history.
+The tests cover unauthenticated requests, wallet ownership, successful funding and withdrawals, invalid amounts, insufficient funds, successful transfers, recipient balances, self-transfer prevention, financial integrity and transaction history for both parties.
 
-Latest local result: **13 scenarios passed; 14 tests reported including the parent suite, with no failures.** The suite creates two new users and associated records on every run. It does not yet include automated cleanup, simultaneous-request tests or forced mid-transaction failure tests.
+Latest local test result:
+
+```text
+Integration scenarios: 13 passed
+Total tests reported:  14 (including the parent suite)
+Failures:              0
+```
+
+Each test run creates two users and their associated wallet and transaction records. The suite does not currently remove those records automatically. Do not run it against a production database.
 
 ## Scope and limitations
 
-KoboLedger is an educational, single-currency wallet service. Transaction history is limited to the latest 50 records. It is not a double-entry accounting system and is not intended for production use. Payment gateway integration, idempotency keys, reconciliation, production-grade abuse prevention and automated concurrency and rollback testing are outside the current scope.
+KoboLedger is a single-currency wallet simulation, not a production banking system or a full double-entry accounting ledger. Funding and withdrawals do not connect to external payment providers. Transaction history is limited to the latest 50 records per wallet.
+
+Payment verification, idempotency keys, reconciliation, production-grade abuse prevention, automated concurrency testing and forced mid-transaction rollback testing remain outside the current implementation or test coverage.
