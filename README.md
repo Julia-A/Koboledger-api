@@ -174,8 +174,13 @@ Failures:              0
 
 Each test run creates two users and their associated wallet and transaction records. The suite does not currently remove those records automatically. Do not run it against a production database.
 
-## Scope and limitations
+## What to know about this project
 
-KoboLedger is a single-currency wallet simulation, not a production banking system or a full double-entry accounting ledger. Funding and withdrawals do not connect to external payment providers. Transaction history is limited to the latest 50 records per wallet.
+I built KoboLedger as a personal project to practise backend development and learn how PostgreSQL works in a wallet application.
 
-Payment verification, idempotency keys, reconciliation, production-grade abuse prevention, automated concurrency testing and forced mid-transaction rollback testing remain outside the current implementation or test coverage.
+- The app uses simulated money, so no real payments are made.
+- Each user has one wallet in Nigerian naira (NGN).
+- Users can view their latest 50 transactions.
+- I have tested the main wallet operations, but there are still more edge cases I would like to explore.
+
+There is room to improve the project as I continue learning.
