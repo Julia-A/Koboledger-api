@@ -69,16 +69,30 @@ export const fundWallet = async (walletId, amount) => {
   validateAmount(amount);
 
   const result = await pool.query(
-    `UPDATE wallets
-     SET balance = balance + $1,
-     updated_at = NOW()
-     WHERE id = $2
-     AND status = 'active'
-     AND balance <= $3::bigint - $1::bigint
-      RETURNING *`,
+    `WITH updated_wallet AS ()
+      UPDATE wallets
+      SET balance = balance + $1,
+      updated_at = NOW()
+      WHERE id = $2
+      AND status = 'active'
+      AND balance <= $3::bigint - $1::bigint
+        RETURNING *
+    ),
+    recorded_transaction AS (
+      INSERT INTO transactions (
+        recipient_wallet_id, transaction_type, amount, currency)
+        SELECT id, 'funding', $1, currency
+        FROM updated_wallet
+        RETURNING reference
+    )
+    SELECT updated_wallet.*,
+           recorded_transaction.reference AS transaction_reference
+    FROM updated_wallet
+    CROSS JOIN recorded_transaction `,
     [amount, walletId, Number.MAX_SAFE_INTEGER],
   );
 
+  // check if the wallet update was unsuccessful
   if (result.rowCount === 0) {
     await getActiveWallet(walletId);
 
@@ -94,17 +108,29 @@ export const withdrawalFromWallet = async (walletId, amount) => {
   validateAmount(amount);
 
   const result = await pool.query(
-    `UPDATE wallets
-     SET balance = balance - $1,
-         updated_at = NOW()
-     WHERE id = $2
-           AND balance >= $1
-           AND status = 'active'
-     RETURNING *
-    `,
+    `WITH updated_wallet AS ()
+      UPDATE wallets
+      SET balance = balance - $1,
+          updated_at = NOW()
+      WHERE id = $2
+            AND balance >= $1
+            AND status = 'active'
+      RETURNING *
+    ),
+    recorder_transaction AS (
+      INSERT INTO transactions (
+          sender_wallet_id,
+          transaction_type, amount, currency)
+      SELECT id, 'withdrawal', $1, currency
+      FROM updated_wallet
+      RETURNING reference
+    )
+    SELECT updated_wallet
+    CROSS JOIN recorded_transaction `,
     [amount, walletId],
   );
 
+  // check if the withdrawal was not successful
   if (result.rowCount === 0) {
     await getActiveWallet(walletId);
 
@@ -192,7 +218,6 @@ export const transferFunds = async ({
       [amount, senderWalletId],
     );
 
-
     // throw new Error("Simulated transfer failure");
 
     await client.query(
@@ -206,17 +231,32 @@ export const transferFunds = async ({
       [amount, recipientWalletId],
     );
 
+    //record a successful transfer
+    const transactionResult = await client.query(
+      `INSERT INTO transactions(
+        sender_wallet_id,
+        recipient_wallet_id,
+        transaction_type,
+        amount,
+        currency
+      )
+      VALUES ($1, $2, 'transfer', $3, $4)
+      RETURNING reference`,
+      [senderWalletId, recipientWalletId, amount, sender.currency],
+    );
+
     await client.query("COMMIT");
 
     return {
+      transactionReference: transactionResult.rows[0].reference,
       senderWalletId,
       recipientWalletId,
       amount,
       currency: sender.currency,
-      senderBalance: debitResult.rows[0],
+      senderBalance: debitResult.rows[0].balance
     };
   } catch (err) {
-    await client.query("ROLLBACK")
+    await client.query("ROLLBACK");
     throw err;
   } finally {
     client.release();
