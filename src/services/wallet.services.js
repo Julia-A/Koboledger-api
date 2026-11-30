@@ -1,5 +1,5 @@
 import { AppError } from "../utils/AppError.js";
-import {pool} from "../config/db.js"
+import { pool } from "../config/db.js";
 
 // export const wallets = [
 //   {
@@ -34,24 +34,22 @@ const validateAmount = (amount) => {
 export const getWalletById = async (walletId) => {
   // check if walletId was provided
   if (!walletId) {
-    throw new AppError("Wallet Id is required", 400)
+    throw new AppError("Wallet Id is required", 400);
   }
 
-  const result = await pool.query(
-    "SELECT * FROM wallets WHERE id = $1",
-    [walletId]
-  )
+  const result = await pool.query("SELECT * FROM wallets WHERE id = $1", [
+    walletId,
+  ]);
 
-  if(result.rows.length === 0) {
-    return null
+  if (result.rows.length === 0) {
+    return null;
   }
 
-  return result.rows
-
+  return result.rows[0];
 };
 
-const getActiveWallet = (walletId, walletArray) => {
-  const wallet = getWalletById(walletId, walletArray);
+const getActiveWallet = async (walletId) => {
+  const wallet = await getWalletById(walletId);
 
   //check if wallet does not exist
   if (!wallet) {
@@ -66,91 +64,161 @@ const getActiveWallet = (walletId, walletArray) => {
   return wallet;
 };
 
-export const fundWallet = (walletId, amount, walletArray) => {
+export const fundWallet = async (walletId, amount) => {
   //Input validation
   validateAmount(amount);
 
-  const wallet = getActiveWallet(walletId, walletArray);
+  const result = await pool.query(
+    `UPDATE wallets
+     SET balance = balance + $1,
+     updated_at = NOW()
+     WHERE id = $2
+     AND status = 'active'
+     AND balance <= $3::bigint - $1::bigint
+      RETURNING *`,
+    [amount, walletId, Number.MAX_SAFE_INTEGER],
+  );
 
-  //check if resulting wallet balance exceeds JS safe integer limit
-  const total = wallet.balance + amount;
+  if (result.rowCount === 0) {
+    await getActiveWallet(walletId);
 
-  if (total > Number.MAX_SAFE_INTEGER) {
-    throw new AppError("Resulting balance exceeds JS safe Integer limit", 400);
+    throw new AppError("Resulting balance exceeds safe integer limit", 400);
   }
 
-  wallet.balance = total;
-
-  return wallet;
+  return result.rows[0];
 };
 
 // Withdraw from wallet
-export const withdrawalFromWallet = (walletId, amount, walletArray) => {
+export const withdrawalFromWallet = async (walletId, amount) => {
   //Input validation
   validateAmount(amount);
 
-  const wallet = getActiveWallet(walletId, walletArray);
+  const result = await pool.query(
+    `UPDATE wallets
+     SET balance = balance - $1,
+         updated_at = NOW()
+     WHERE id = $2
+           AND balance >= $1
+           AND status = 'active'
+     RETURNING *
+    `,
+    [amount, walletId],
+  );
 
-  //check if wallet has insufficient funds
-  if (wallet.balance < amount) {
-    throw new AppError("Insufficient Funds", 400);
+  if (result.rowCount === 0) {
+    await getActiveWallet(walletId);
+
+    throw new AppError("Insufficient funds", 400);
   }
 
-  wallet.balance -= amount;
-
-  return wallet;
+  return result.rows[0];
 };
 
-export const transferFunds = ({
+export const transferFunds = async ({
   senderWalletId,
   recipientWalletId,
   amount,
   walletArray,
 }) => {
-  validateAmount(amount)
+  validateAmount(amount);
 
-  if(!senderWalletId || !recipientWalletId) {
+  if (!senderWalletId || !recipientWalletId) {
     throw new AppError("Id is required", 400);
   }
 
-  const senderWallet = getActiveWallet(senderWalletId, walletArray)
-  const recipientWallet = getActiveWallet(recipientWalletId, walletArray)
-
   // Check if the transfer is between the same account
-  if(recipientWallet.id === senderWallet.id) {
-    throw new AppError("Transfers between the same wallet is not allowed", 400)
+  if (recipientWalletId === senderWalletId) {
+    throw new AppError("Transfers between the same wallet is not allowed", 400);
   }
 
-  // check if the currency of the 2 accounts align
-  if(senderWallet.currency !== recipientWallet.currency) {
-    throw new AppError("Transfers must be between wallets having the same currency", 400)
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    // Retrieve and lock both sender and recipient wallet from having conflicting operations while this is running
+    const result = await client.query(
+      `SELECT * FROM wallets
+       WHERE id IN ($1, $2)
+       ORDER BY id
+       FOR UPDATE
+      `,
+      [senderWalletId, recipientWalletId],
+    );
+
+    //check if both wallets exists
+    const sender = result.rows.find((row) => row.id === senderWalletId);
+    const recipient = result.rows.find((row) => row.id === recipientWalletId);
+
+    if (!sender || !recipient) {
+      throw new AppError("Sender or Receiver account not found", 404);
+    }
+
+    // check if both wallets are in the same currency
+    if (sender.currency != recipient.currency) {
+      throw new AppError("Currency has to be the same", 400);
+    }
+
+    // check if either of the accounts are frozen
+    if (sender.status != "active" || recipient.status != "active") {
+      throw new AppError("Both accounts need to be active", 403);
+    }
+
+    // check if the sender has insufficient balance
+    if (BigInt(sender.balance) < BigInt(amount)) {
+      throw new AppError("Insufficient funds", 400);
+    }
+
+    // check if the recipient's resulting balance is safe
+    if (
+      BigInt(recipient.balance) + BigInt(amount) >
+      BigInt(Number.MAX_SAFE_INTEGER)
+    ) {
+      throw new AppError(
+        "Resulting recipient balance exceeds safe integer amount",
+        400,
+      );
+    }
+
+    const debitResult = await client.query(
+      `
+       UPDATE wallets
+       SET balance = balance - $1,
+           updated_at = NOW()
+       WHERE id = $2
+             AND status = 'active'
+       RETURNING balance
+      `,
+      [amount, senderWalletId],
+    );
+
+
+    // throw new Error("Simulated transfer failure");
+
+    await client.query(
+      `UPDATE wallets
+       SET balance = balance + $1,
+           updated_at = NOW()
+       WHERE id = $2
+             AND status = 'active'
+       RETURNING *
+      `,
+      [amount, recipientWalletId],
+    );
+
+    await client.query("COMMIT");
+
+    return {
+      senderWalletId,
+      recipientWalletId,
+      amount,
+      currency: sender.currency,
+      senderBalance: debitResult.rows[0],
+    };
+  } catch (err) {
+    await client.query("ROLLBACK")
+    throw err;
+  } finally {
+    client.release();
   }
-
-  // Check if the sender has sufficient funds
-  if (senderWallet.balance < amount) {
-    throw new AppError("Insufficient Funds", 400);
-  }
-
-
-  // check if the resulting balance of the recipient is a safe integer
-  const recipientResultingBalance = recipientWallet.balance + amount
-
-  if( !Number.isSafeInteger(recipientResultingBalance)) {
-    throw new AppError("Resulting balance exceeds JS safe Integer limit", 400)
-  }
-
-  //Debit the sender
-  senderWallet.balance -= amount
-
-  //Credit the recipient
-  recipientWallet.balance = recipientResultingBalance
-
-  return {
-    senderWalletId,
-    recipientWalletId,
-    amount,
-    currency: senderWallet.currency,
-    senderBalance: senderWallet.balance
-  }
-
 };

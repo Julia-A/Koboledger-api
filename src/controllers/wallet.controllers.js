@@ -22,11 +22,11 @@ export const getWalletById = async (req, res) => {
   });
 };
 
-export const fundWallet = (req, res) => {
+export const fundWallet = async (req, res) => {
   const amount = req.body.amount
   const walletId = req.params.walletId
 
-  const wallet = fundWalletService(walletId, amount, wallets)
+  const wallet = await fundWalletService(walletId, amount)
 
   if(!wallet) {
     throw new AppError("Wallet not found", 404)
@@ -46,11 +46,11 @@ export const fundWallet = (req, res) => {
 }
 
 
-export const withdrawFromWallet = (req, res) => {
+export const withdrawFromWallet = async (req, res) => {
   const walletId = req.params.walletId
   const amount = req.body.amount
 
-  const wallet = withdrawFromWalletService(walletId, amount, wallets)
+  const wallet = await withdrawFromWalletService(walletId, amount)
 
   if(!wallet) {
     throw new AppError("Wallet not found", 404)
@@ -69,11 +69,11 @@ export const withdrawFromWallet = (req, res) => {
   })
 }
 
-export const transferFunds = (req, res) => {
+export const transferFunds = async (req, res) => {
   const {amount, recipientWalletId} = req.body ?? {}
   const senderWalletId = req.params.walletId
 
-  const result = transferFundsService({senderWalletId, recipientWalletId, amount, "walletArray": wallets})
+  const result = await transferFundsService({senderWalletId, recipientWalletId, amount})
 
   res.status(200).json({
     "success": true,
