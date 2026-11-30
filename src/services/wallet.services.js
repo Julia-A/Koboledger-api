@@ -69,7 +69,7 @@ export const fundWallet = async (walletId, amount) => {
   validateAmount(amount);
 
   const result = await pool.query(
-    `WITH updated_wallet AS ()
+    `WITH updated_wallet AS (
       UPDATE wallets
       SET balance = balance + $1,
       updated_at = NOW()
@@ -108,27 +108,33 @@ export const withdrawalFromWallet = async (walletId, amount) => {
   validateAmount(amount);
 
   const result = await pool.query(
-    `WITH updated_wallet AS ()
-      UPDATE wallets
-      SET balance = balance - $1,
-          updated_at = NOW()
-      WHERE id = $2
-            AND balance >= $1
-            AND status = 'active'
-      RETURNING *
-    ),
-    recorder_transaction AS (
-      INSERT INTO transactions (
-          sender_wallet_id,
-          transaction_type, amount, currency)
-      SELECT id, 'withdrawal', $1, currency
-      FROM updated_wallet
-      RETURNING reference
-    )
-    SELECT updated_wallet
-    CROSS JOIN recorded_transaction `,
-    [amount, walletId],
+    `WITH updated_wallet AS (
+        UPDATE wallets
+        SET balance = balance - $1,
+            updated_at = NOW()
+        WHERE id = $2
+          AND balance >= $1
+          AND status = 'active'
+        RETURNING *
+     ),
+     recorded_transaction AS (
+        INSERT INTO transactions (
+            sender_wallet_id,
+            transaction_type,
+            amount,
+            currency
+        )
+        SELECT id, 'withdrawal', $1, currency
+        FROM updated_wallet
+        RETURNING reference
+     )
+     SELECT updated_wallet.*,
+            recorded_transaction.reference AS transaction_reference
+     FROM updated_wallet
+     CROSS JOIN recorded_transaction`,
+    [amount, walletId]
   );
+
 
   // check if the withdrawal was not successful
   if (result.rowCount === 0) {
@@ -140,6 +146,7 @@ export const withdrawalFromWallet = async (walletId, amount) => {
   return result.rows[0];
 };
 
+// transfer between wallets
 export const transferFunds = async ({
   senderWalletId,
   recipientWalletId,

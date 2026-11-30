@@ -1,83 +1,74 @@
-import { getWalletById as findWallet } from "../services/wallet.services.js";
-import { fundWallet as fundWalletService } from "../services/wallet.services.js";
-import { withdrawalFromWallet as withdrawFromWalletService } from "../services/wallet.services.js";
-import { transferFunds as transferFundsService } from "../services/wallet.services.js";
-// import {wallets} from "../services/wallet.services.js"
+import {
+  getWalletById as findWallet,
+  fundWallet as fundWalletService,
+  withdrawalFromWallet as withdrawFromWalletService,
+  transferFunds as transferFundsService,
+} from "../services/wallet.services.js";
+
 import { AppError } from "../utils/AppError.js";
 
-
-
+// get wallet info
 export const getWalletById = async (req, res) => {
   const walletId = req.params.walletId;
 
   const wallet = await findWallet(walletId);
 
   if (!wallet) {
-    throw new AppError("Wallet not found", 404)
+    throw new AppError("Wallet not found", 404);
   }
 
   return res.status(200).json({
     success: true,
+    message: "Wallet retrieved successfully",
     data: wallet,
   });
 };
 
+// Fund a wallet
 export const fundWallet = async (req, res) => {
-  const amount = req.body.amount
-  const walletId = req.params.walletId
+  const {amount} = req.body ?? {};
+  const walletId = req.params.walletId;
 
-  const wallet = await fundWalletService(walletId, amount)
-
-  if(!wallet) {
-    throw new AppError("Wallet not found", 404)
-  }
-
-  res.status(201).json({
-    "success": true,
-    "message": "Wallet funded successfully",
-    "data": {
-      "id": wallet.id,
-      "userId": wallet.userId,
-      "balance": wallet.balance,
-      "currency": wallet.currency,
-      "status": wallet.status
-    }
-  })
-}
+  const wallet = await fundWalletService(walletId, amount);
 
 
+  return res.status(200).json({
+    success: true,
+    message: "Wallet funded successfully",
+    data: wallet
+  });
+};
+
+
+// Withdraw from a wallet
 export const withdrawFromWallet = async (req, res) => {
-  const walletId = req.params.walletId
-  const amount = req.body.amount
+  const {amount} = req.body ?? {};
+  const walletId = req.params.walletId;
 
-  const wallet = await withdrawFromWalletService(walletId, amount)
+  const wallet = await withdrawFromWalletService(walletId, amount);
 
-  if(!wallet) {
-    throw new AppError("Wallet not found", 404)
-  }
+  return res.status(200).json({
+    success: true,
+    message: "Withdrawal successful",
+    data: wallet
+  });
+};
 
-  res.status(201).json({
-    "success": true,
-    "message": "Withdrawal successful",
-    "data": {
-      "id": wallet.id,
-      "userId": wallet.userId,
-      "balance": wallet.balance,
-      "currency": wallet.currency,
-      "status": wallet.status
-    }
-  })
-}
 
+// transfer funds
 export const transferFunds = async (req, res) => {
-  const {amount, recipientWalletId} = req.body ?? {}
-  const senderWalletId = req.params.walletId
+  const { amount, recipientWalletId } = req.body ?? {};
+  const senderWalletId = req.params.walletId;
 
-  const result = await transferFundsService({senderWalletId, recipientWalletId, amount})
+  const result = await transferFundsService({
+    senderWalletId,
+    recipientWalletId,
+    amount,
+  });
 
-  res.status(200).json({
-    "success": true,
-    "message": "Transfer successful",
-    "data": result
-  })
-}
+  return res.status(200).json({
+    success: true,
+    message: "Transfer successful",
+    data: result,
+  });
+};
